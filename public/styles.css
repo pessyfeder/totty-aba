@@ -266,7 +266,7 @@ a.side-tab:hover { opacity: 1; background: var(--card); }
 a.side-tab.current { opacity: 1; background: var(--card); box-shadow: inset 0 0 0 1px var(--accent); }
 .side-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .side-attn { color: #b45309; }
-/* Resizable client list: drag the right edge; very narrow shows icons only */
+/* Resizable sidebars: drag the right edge; very narrow shows icons only */
 .resize-handle { display: none; position: absolute; top: 0; bottom: 0; width: 10px; cursor: col-resize; touch-action: none; }
 .resize-handle::after { content: ""; position: absolute; top: 0; bottom: 0; left: 4px; width: 2px; border-radius: 2px; }
 .resize-handle:hover::after, .resize-handle:focus-visible::after, .resizing .resize-handle:active::after { background: var(--accent); }
@@ -274,6 +274,13 @@ a.side-tab.current { opacity: 1; background: var(--card); box-shadow: inset 0 0 
 body.resizing { cursor: col-resize; user-select: none; }
 .collapse-toggle { display: none; justify-self: end; align-self: flex-end; min-height: 32px; min-width: 40px; padding: 2px 10px; background: none; border: 0; border-radius: 8px; color: var(--accent); font-size: 1.2rem; line-height: 1; cursor: pointer; }
 .collapse-toggle:hover { background: var(--accent-soft); }
+@media (min-width: 701px) {
+  .side-nav { position: relative; flex-basis: var(--nav-w, 160px); width: var(--nav-w, 160px); }
+  .side-nav > .resize-handle { display: block; right: -5px; z-index: 5; }
+  .side-nav > .collapse-toggle { display: block; }
+  .nav-collapsed > .collapse-toggle { align-self: center; }
+  .nav-collapsed .nav-link { font-size: 0; gap: 0; justify-content: center; padding: 10px; }
+}
 @media (min-width: 761px) {
   .client-layout { grid-template-columns: min(var(--list-w, 260px), 45%) minmax(0, 1fr); }
   .sidebar > .resize-handle { display: block; right: -12px; }
