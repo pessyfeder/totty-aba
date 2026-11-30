@@ -48,6 +48,9 @@ function goalCard({ h, api, handle }, g, contacts, reload, mode = 'progress') {
   const progress = mode === 'progress';
   const lbl = (text, input) => h('label', {}, text, input);
   const body = h('div', {});
+  // Legend, note list and add-note form stay folded under "Notes"; kept outside draw() so it stays open on redraw.
+  const notesBody = h('div', {});
+  const notesFold = h('details', { class: 'notes-fold' }, h('summary', {}, 'Notes'), notesBody);
   const summary = h('div', { class: 'muted' }, 'Loading…');
   let range = 'month';
   const rangeBar = h('div', { class: 'range', role: 'group', 'aria-label': 'Chart range' });
@@ -61,7 +64,8 @@ function goalCard({ h, api, handle }, g, contacts, reload, mode = 'progress') {
     const legend = g.response_type === 'yes_no'
       ? ['● Yes', '● No', '○ No response (never counted as No)', '┄ Target', '┆ Note']
       : ['● Minutes', '— 7-reply average', '○ No response', '┄ Target', '┆ Note'];
-    body.replaceChildren(chart ?? h('p', { class: 'muted' }, 'No prompts in this range yet.'),
+    body.replaceChildren(chart ?? h('p', { class: 'muted' }, 'No prompts in this range yet.'));
+    notesBody.replaceChildren(
       chart ? h('div', { class: 'legend' }, legend.map((t) => h('span', {}, t))) : '',
       d.annotations.length ? h('ul', { class: 'chart-notes' }, d.annotations.map(noteItem)) : '');
   }
@@ -78,6 +82,7 @@ function goalCard({ h, api, handle }, g, contacts, reload, mode = 'progress') {
     lbl('Date', h('input', { name: 'date', type: 'date', value: today(), required: true })),
     lbl('Note on the chart', h('input', { name: 'text', placeholder: 'e.g. new intervention started', required: true, class: 'note-input' })),
   ], 'Add note', async (f) => { await api(`/goals/${g.id}/annotations`, { method: 'POST', body: trimmed(f) }); await draw(); });
+  if (g.status !== 'archived') notesFold.append(note);
 
   const owner = contacts.find((c) => c.id === g.contact_id);
   const byText = owner?.logging_method === 'sms';
@@ -90,7 +95,7 @@ function goalCard({ h, api, handle }, g, contacts, reload, mode = 'progress') {
   const changes = (g.status_changes ?? []).map((c) => h('div', {}, `${c.from_status} → ${c.to_status} on ${stamp(c.change_made_datetime)}`));
   const history = h('div', { class: 'muted' }, ...(progress ? [createdText] : []), ...changes);
   const card = progress
-    ? h('article', { class: 'card goal-card' }, h('h3', {}, `${g.number}. ${g.title}`), meta, history, summary, rangeBar, body, g.status === 'archived' ? '' : note)
+    ? h('article', { class: 'card goal-card' }, h('h3', {}, `${g.number}. ${g.title}`), meta, history, summary, rangeBar, body, notesFold)
     : goalListCard();
   function goalListCard() {
     if (g.status === 'archived') {
