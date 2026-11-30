@@ -46,6 +46,44 @@ function goalProgress({ h, api, handle }, g, range) {
   return h('article', { class: 'card goal-card' }, h('h3', {}, g.title), summary, body);
 }
 
+/** Collapsed to a "Notes ✎" link (or "View / edit saved notes" once saved); opens into an editor or a read-only view. */
+function notesBlock({ h, api }, id, initial) {
+  let text = initial;
+  const toggle = h('button', { type: 'button', class: 'link notes-toggle', 'aria-expanded': 'false' });
+  const panel = h('div', { class: 'notes-panel', hidden: true });
+
+  const label = () => toggle.replaceChildren(text ? 'View / edit saved notes' : 'Notes ✎');
+  const show = (...content) => {
+    panel.replaceChildren(...content);
+    panel.hidden = !content.length;
+    toggle.setAttribute('aria-expanded', String(!panel.hidden));
+  };
+
+  const edit = () => {
+    const error = h('span', { class: 'error', role: 'alert' });
+    const box = h('textarea', { name: 'notes', rows: 8, maxlength: 20000, 'aria-label': 'Notes from this meeting' }, text);
+    show(h('form', { onsubmit: async (e) => {
+      e.preventDefault();
+      error.textContent = '';
+      try {
+        const saved = await api(`/appointments/${id}`, { method: 'PATCH', body: { notes: box.value } });
+        text = saved.notes ?? '';
+        label();
+        show();
+      } catch (ex) { error.textContent = ex.message; }
+    } }, box, h('div', { class: 'notes-actions' }, error, h('button', { type: 'submit', class: 'small' }, 'Save'))));
+    box.focus();
+  };
+  const view = () => show(
+    h('p', { class: 'notes-text' }, text),
+    h('div', { class: 'notes-actions' }, h('button', { type: 'button', class: 'link', onclick: edit }, 'Edit ✎')));
+
+  // Clicking the link again closes the panel without saving.
+  toggle.onclick = () => (!panel.hidden ? show() : text ? view() : edit());
+  label();
+  return h('section', {}, toggle, panel);
+}
+
 export async function renderAppointment({ h, api, app, logoutBtn, handle }, id) {
   const a = await api(`/appointments/${id}`);
   logoutBtn.hidden = false;
@@ -53,14 +91,7 @@ export async function renderAppointment({ h, api, app, logoutBtn, handle }, id) 
   const who = a.client_id ? `${a.first_name} ${a.last_name}` : 'Unassigned client';
   const liveGoals = a.goals.filter((g) => g.status !== 'archived');
 
-  const saved = h('span', { class: 'muted', role: 'status' });
-  const notes = h('textarea', { name: 'notes', rows: 8, 'aria-label': 'Notes from this meeting' }, a.notes ?? '');
-  const notesForm = h('form', { class: 'login', onsubmit: async (e) => {
-    e.preventDefault();
-    saved.className = 'muted';
-    try { await api(`/appointments/${id}`, { method: 'PATCH', body: { notes: notes.value } }); saved.textContent = 'Saved.'; }
-    catch (ex) { saved.className = 'error'; saved.textContent = ex.message; }
-  } }, notes, h('div', {}, h('button', { type: 'submit' }, 'Save notes'), ' ', saved));
+  const notesSection = notesBlock({ h, api }, id, a.notes ?? '');
 
   const outcomeSaved = h('span', { class: 'muted', role: 'status' });
   const outcome = h('textarea', { name: 'outcome_note', rows: 4, maxlength: 5000, 'aria-label': 'Outcome note', placeholder: 'What was reviewed, what changed, next steps' }, a.outcome_note ?? '');
@@ -100,6 +131,5 @@ export async function renderAppointment({ h, api, app, logoutBtn, handle }, id) 
       h('h3', {}, a.kind === 'first_checkin' ? 'Baseline data (first 7 days)' : 'Progress'),
       liveGoals.length ? liveGoals.map((g) => goalProgress({ h, api, handle }, g, cfg.range)) : h('p', { class: 'muted' }, 'No goals yet.')) : '',
     a.status === 'cancelled' ? '' : outcomeSection,
-    h('h3', {}, 'Notes'),
-    notesForm);
+    notesSection);
 }

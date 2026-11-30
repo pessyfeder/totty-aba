@@ -15,6 +15,7 @@ import * as consultText from './consult-text.js';
 import { textStatus } from './text-status.js';
 import { buildCheckinBody } from './scheduler.js';
 import { appointmentKind } from './calendar.js';
+import { holidaysBetween } from './holidays.js';
 import { infoRoutes } from './info-routes.js';
 import { clearIfEmailChanged, flagBounce, parseBounceEvents, secretMatches } from './bounce.js';
 
@@ -260,6 +261,13 @@ export function createApp({ db, messenger, mailer, config, now = () => new Date(
         WHERE a.clinician_id = $1 AND a.status IN ('scheduled', 'held') AND a.starts_at >= $2 AND a.starts_at < $3
         ORDER BY a.starts_at`, [req.clinician.id, from ?? now(), to ?? new Date('9999-12-31T00:00:00Z')]);
     res.json(rows.map(withKind));
+  });
+  // Jewish holidays for the Schedule calendar: ?from=YYYY-MM-DD&to=YYYY-MM-DD (diaspora observance).
+  app.get('/api/holidays', (req, res) => {
+    const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? new Date(`${v}T12:00:00`) : null);
+    const from = day(req.query.from), to = day(req.query.to);
+    if (!from || !to || Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) throw new HttpError(400, 'from and to (YYYY-MM-DD) are required');
+    res.json(holidaysBetween(from, to));
   });
   // One appointment's page: which kind it is, its client's goals and reinforcements, and the clinician's notes.
   app.get('/api/appointments/:id', async (req, res) => {
@@ -629,6 +637,12 @@ export function createApp({ db, messenger, mailer, config, now = () => new Date(
     const row = await insertRow('annotation', { goal_id: req.params.id, date: req.body.date, text });
     await audit(req, 'create', 'annotation', row.id);
     res.status(201).json(row);
+  });
+  app.delete('/api/annotations/:id', async (req, res) => {
+    const { rows } = await db.query(`DELETE FROM annotation WHERE id = $1 AND goal_id IN (SELECT id FROM goal WHERE ${viaClient}) RETURNING id`, [req.params.id, req.clinician.id]);
+    if (!rows.length) throw new HttpError(404, 'Not found');
+    await audit(req, 'delete', 'annotation', req.params.id);
+    res.status(204).end();
   });
 
   // ---- Manual data entry / resolving unparsed replies (SPEC 5.5, 5.7); always with an audit note ----

@@ -2,6 +2,8 @@
 import { chartFor } from './charts.js';
 import { reportsSection } from './reports-page.js';
 import { contactForm } from './contacts-page.js';
+import { resizeHandle } from './resize.js';
+import { layoutEditor } from './layout-edit.js';
 
 const RANGES = [['week', '1 week'], ['month', '1 month'], ['3months', '3 months'], ['all', 'All']];
 const TREND = { improving: 'Improving', flat: 'Flat', declining: 'Declining', not_enough_data: 'Not enough data yet' };
@@ -38,7 +40,7 @@ function addHead(h, title, buttonLabel, form) {
     h('button', { type: 'button', class: 'link', onclick: () => dlg.close() }, 'Cancel'));
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
   return h('div', { class: 'tab-head' }, h('h2', { class: 'first' }, title),
-    h('button', { type: 'button', onclick: () => dlg.showModal() }, buttonLabel), dlg);
+    h('button', { type: 'button', class: 'small', onclick: () => dlg.showModal() }, buttonLabel), dlg);
 }
 const trimmed = (f) => Object.fromEntries([...f.entries()].map(([k, v]) => [k, String(v).trim()]).filter(([, v]) => v !== ''));
 
@@ -60,8 +62,14 @@ function goalCard({ h, api, handle }, g, contacts, reload, mode = 'progress') {
       ? ['● Yes', '● No', '○ No response (never counted as No)', '┄ Target', '┆ Note']
       : ['● Minutes', '— 7-reply average', '○ No response', '┄ Target', '┆ Note'];
     body.replaceChildren(chart ?? h('p', { class: 'muted' }, 'No prompts in this range yet.'),
-      chart ? h('div', { class: 'legend' }, legend.map((t) => h('span', {}, t))) : '');
+      chart ? h('div', { class: 'legend' }, legend.map((t) => h('span', {}, t))) : '',
+      d.annotations.length ? h('ul', { class: 'chart-notes' }, d.annotations.map(noteItem)) : '');
   }
+  const noteItem = (a) => h('li', {}, h('span', {}, `${a.date}: ${a.text}`),
+    h('button', { type: 'button', class: 'link', 'aria-label': `Delete note: ${a.text}`, onclick: () => {
+      if (!confirm(`Delete the note "${a.text}" from ${a.date}?`)) return;
+      api(`/annotations/${a.id}`, { method: 'DELETE' }).then(draw).catch(handle);
+    } }, 'Delete'));
   for (const [r, label] of RANGES) {
     rangeBar.append(h('button', { type: 'button', 'data-r': r, onclick: () => { range = r; draw().catch(handle); } }, label));
   }
@@ -155,26 +163,23 @@ async function emailSection({ h, api, handle }, id, reload, { path, title, name,
   return { badge: approved ? 'Approved' : 'Needs approval', cls: approved ? 'ok' : 'bad', node };
 }
 
-/** Automatic texts at a glance: the consultation text, the next check-in text, the latest goal prompt, and why texts can't go out. */
-async function textStatusSection({ h, api }, id) {
-  const s = await api(`/clients/${id}/text-status`);
-  const when = (iso) => new Date(iso).toLocaleString('en-US', { timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'short' });
-  const rows = [];
-  if (s.consult) {
-    const c = s.consult;
-    rows.push(['Consultation text', c.status === 'sent' ? `Sent to ${c.to} on ${String(c.sent_at).slice(0, 10)}`
-      : c.status === 'approved' && c.queued_until ? `Queued until ${when(c.queued_until)} (Shabbos / Yom Tov)` : c.label]);
-  }
-  for (const k of s.checkins) {
-    rows.push([`Next check-in ${k.method === 'email' ? 'email' : 'text'} (${k.contact})`, k.state === 'due'
-      ? `${new Date(k.due_at) <= new Date() ? 'Due now' : `Due ${when(k.due_at)}`}${k.carries_link ? ', carries the booking link' : ''}${k.note ? `. ${k.note}` : ''}`
-      : k.note]);
-  }
-  if (s.last_prompt) rows.push(['Last goal prompt', `${s.last_prompt.title}: ${STATUS[s.last_prompt.status] ?? s.last_prompt.status}, ${when(s.last_prompt.scheduled_for)} (details under Today and the response log)`]);
-  const node = h('div', {},
-    ...s.reasons.map((r) => h('p', { class: 'warn-line' }, `⚠ ${r}`)),
-    rows.length ? h('table', { class: 'compact' }, h('tbody', {}, rows.map(([k, v]) => h('tr', {}, h('td', {}, k), h('td', {}, v))))) : h('p', { class: 'muted' }, 'No automatic texts yet.'));
-  return { badge: s.reasons.length ? 'Blocked' : 'OK', cls: s.reasons.length ? 'bad' : 'ok', node };
+const METHOD_LABEL = { sms: 'Text messages', email: 'Daily email', paper: 'Paper log' };
+const methodLabel = (p) => METHOD_LABEL[p.logging_method] ?? METHOD_LABEL.sms;
+
+/** Logging method card: every method listed per contact with theirs checked; picking another saves it. */
+function loggingMethodChip({ h, api, handle }, contacts, reload) {
+  const several = contacts.length > 1;
+  const options = (p) => h('div', { class: 'method-list', role: 'radiogroup', 'aria-label': `Logging method for ${p.name}` },
+    several ? h('div', { class: 'muted' }, p.name) : '',
+    Object.entries(METHOD_LABEL).map(([v, t]) => h('label', {},
+      h('input', { type: 'radio', name: `logging-method-${p.id}`, value: v, checked: v === (p.logging_method ?? 'sms'), onchange: () => {
+        api(`/contacts/${p.id}`, { method: 'PATCH', body: { logging_method: v } }).then(reload, handle);
+      } }), t)));
+  const body = contacts.length
+    ? h('div', { class: 'acc-list' }, contacts.map(options))
+    : h('p', { class: 'muted' }, 'No contacts yet.');
+  const summary = contacts.map((p) => (several ? `${p.name}: ${methodLabel(p)}` : methodLabel(p))).join(' · ');
+  return chip(h, 'texts', 'Logging method', summary, body);
 }
 
 const ICON = {
@@ -246,7 +251,6 @@ export async function renderClient(ctx, id, tab = 'profile') {
   const consent = consentSection(ctx, c);
   const consultEmail = await consultEmailSection(ctx, id, reload).catch((e) => ({ badge: 'Error', cls: 'bad', node: h('p', { class: 'error' }, e.message) }));
   const consultText = await consultTextSection(ctx, id, reload).catch((e) => ({ badge: 'Error', cls: 'bad', node: h('p', { class: 'error' }, e.message) }));
-  const textStatus = await textStatusSection(ctx, id).catch((e) => ({ badge: 'Error', cls: 'bad', node: h('p', { class: 'error' }, e.message) }));
   const inquiryEmail = await inquiryEmailSection(ctx, id, reload).catch((e) => ({ badge: 'Error', cls: 'bad', node: h('p', { class: 'error' }, e.message) }));
   const reports = await reportsSection(ctx, id);
   const responseLog = await responseLogSection(ctx, id);
@@ -306,20 +310,45 @@ export async function renderClient(ctx, id, tab = 'profile') {
   const apptRow = (a) => {
     const needsOutcome = a.status === 'scheduled' && new Date(a.starts_at) < new Date();
     const when = h('input', { type: 'datetime-local', 'aria-label': 'Date and time', value: localInput(a.starts_at) });
-    const setTime = h('button', { type: 'button', onclick: () => { if (when.value) apptAct(a, { starts_at: new Date(when.value).toISOString() }); } }, 'Reschedule');
-    const outcome = h('textarea', { rows: 2, maxlength: 5000, placeholder: 'Outcome note (optional): what was reviewed, what changed, next steps', 'aria-label': 'Outcome note' });
-    const markHeld = h('button', { type: 'button', onclick: () => apptAct(a, { status: 'held', outcome_note: outcome.value }) }, 'Mark held');
+    const setTime = h('button', { type: 'button', class: 'small', onclick: () => { if (when.value) apptAct(a, { starts_at: new Date(when.value).toISOString() }); } }, 'Reschedule');
+    const markHeld = h('button', { type: 'button', class: 'small', onclick: () => apptAct(a, { status: 'held' }) }, 'Mark held');
     const link = (label, body) => h('button', { type: 'button', class: 'link', onclick: () => apptAct(a, body) }, label);
     return h('tr', {},
       h('td', {}, apptWhen(a), needsOutcome ? h('div', { class: 'warn-line' }, 'Did it happen?') : ''),
       h('td', {}, TYPE_LABEL[a.type] ?? a.type, a.source === 'portal' ? h('div', { class: 'muted' }, 'via portal') : ''),
       h('td', {}, h('span', { class: `badge appt-${a.status}` }, APPT[a.status] ?? a.status),
         a.status === 'held' && a.outcome_note ? h('p', { class: 'outcome-note' }, a.outcome_note) : ''),
-      h('td', {}, a.status === 'scheduled' ? [when, ' ', setTime, h('div', {}, outcome, markHeld, ' ', link('Missed', { status: 'missed' }), ' ', link('Cancel', { status: 'cancelled' }))]
+      h('td', {}, a.status === 'scheduled' ? h('div', { class: 'appt-edit' }, h('div', {}, when),
+          h('div', { class: 'appt-btns' }, setTime, markHeld, link('Missed', { status: 'missed' }), link('Cancel', { status: 'cancelled' })))
         : a.status === 'held' ? link('Undo held', { status: 'scheduled' })
         : a.status === 'missed' ? [link('Mark held', { status: 'held' }), ' ', link('Back to scheduled', { status: 'scheduled' })]
         : link('Reschedule as scheduled', { status: 'scheduled' })),
-      h('td', {}, h('a', { href: `#/appointment/${a.id}` }, a.status === 'held' ? 'Outcome' : 'Notes')));
+      h('td', {}, a.status === 'held' ? h('a', { href: `#/appointment/${a.id}` }, 'Outcome') : notesLink(a)));
+  };
+  // The link opens a small pop-up editor; nothing else shows in the row.
+  const notesLink = (a) => {
+    const linkText = () => (a.notes ? 'View / edit saved notes' : 'Notes ✎');
+    const box = h('textarea', { rows: 6, maxlength: 20000, 'aria-label': 'Notes' });
+    const error = h('span', { class: 'error', role: 'alert' });
+    const dlg = h('dialog', { class: 'form-dialog notes-dialog' }, h('form', { onsubmit: async (e) => {
+      e.preventDefault();
+      error.textContent = '';
+      try {
+        a.notes = (await api(`/appointments/${a.id}`, { method: 'PATCH', body: { notes: box.value } })).notes;
+        open.textContent = linkText();
+        dlg.close();
+      } catch (ex) { error.textContent = ex.message; }
+    } }, h('h3', {}, 'Notes'), h('p', { class: 'muted' }, apptWhen(a)), box, error,
+      h('div', { class: 'notes-actions' },
+        h('button', { type: 'button', class: 'link', onclick: () => dlg.close() }, 'Cancel'),
+        h('button', { type: 'submit', class: 'small' }, 'Save'))));
+    const open = h('button', { type: 'button', class: 'link notes-link', onclick: () => {
+      box.value = a.notes ?? '';
+      error.textContent = '';
+      dlg.showModal();
+      box.focus();
+    } }, linkText());
+    return [open, dlg];
   };
   const addAppt = inlineForm(h, [
     lbl('Type', h('select', { name: 'type' }, Object.entries(TYPE_LABEL).map(([v, t]) => h('option', { value: v }, t)))),
@@ -329,15 +358,19 @@ export async function renderClient(ctx, id, tab = 'profile') {
     await post('/appointments', { type: f.get('type'), starts_at: new Date(f.get('starts_at')).toISOString(), notes: f.get('notes') || undefined });
   });
   const groupOrder = ['scheduled', 'held', 'missed', 'cancelled'];
+  // Blocks keep the positions and sizes saved on this device; one saved layout covers every client.
+  const layoutEdit = layoutEditor(h, 'appt-layout');
+  const [apptTitle, apptAdd, apptDialog] = addHead(h, 'Appointments', 'Add appointment', addAppt).children;
+  const block = layoutEdit.wrap;
   const apptTab = [
-    addHead(h, 'Appointments', 'Add appointment', addAppt),
-    h('p', { class: 'muted' }, 'Add each appointment here when it is booked in the scheduling portal. After the meeting, press Mark held and add an outcome note, or Missed if it did not happen.'),
-    h('div', { class: 'appt-counts' }, groupOrder.slice(0, 3).map((s) => h('span', { class: `badge appt-${s}` }, `${APPT[s]}: ${c.appointments.filter((a) => a.status === s).length}`))),
+    h('div', { class: 'tab-head' }, block('title', 'Title', apptTitle), block('add', 'Add button', apptAdd), apptDialog),
+    block('intro', 'Instructions', h('p', { class: 'muted' }, 'Add each appointment here when it is booked in the scheduling portal. After the meeting, press Mark held, or Missed if it did not happen.')),
+    block('counts', 'Counts', h('div', { class: 'appt-counts' }, groupOrder.slice(0, 3).map((s) => h('span', { class: `badge appt-${s}` }, `${APPT[s]}: ${c.appointments.filter((a) => a.status === s).length}`)))),
     ...groupOrder.map((s) => {
       const list = c.appointments.filter((a) => a.status === s);
-      return list.length ? h('section', {}, h('h3', {}, APPT[s]), h('table', { class: 'compact' }, h('tbody', {}, list.map(apptRow)))) : '';
+      return list.length ? block(s, `${APPT[s]} list`, h('section', {}, h('h3', {}, APPT[s]), h('table', { class: 'compact' }, h('tbody', {}, list.map(apptRow))))) : '';
     }),
-    c.appointments.length ? '' : h('p', { class: 'muted' }, 'No appointments yet.'),
+    c.appointments.length ? '' : block('empty', 'Empty message', h('p', { class: 'muted' }, 'No appointments yet.')),
   ];
   const noPhone = c.contacts.filter((p) => !p.consent_given_at).length;
   const contactsView = c.contacts.length
@@ -348,7 +381,7 @@ export async function renderClient(ctx, id, tab = 'profile') {
         ['Phone', p.phone],
         ['Email', p.email],
         ['⚠ Email bounced', p.email_bounced_at ? `${new Date(p.email_bounced_at).toLocaleDateString()}: emails to this address are not being delivered. Correct the address on the Contacts page.${p.email_bounce_reason ? ` (${p.email_bounce_reason})` : ''}` : ''],
-        ['Goal logging method', { sms: 'Text messages', email: 'Daily email', paper: 'Paper log' }[p.logging_method]],
+        ['Goal logging method', METHOD_LABEL[p.logging_method]],
         ['Preferred contact method', p.preferred_channel === 'call' ? 'Call' : 'Text'],
         ['Consent', p.consent_given_at ? 'Recorded' : 'Not recorded'],
         ['Status', p.status.charAt(0).toUpperCase() + p.status.slice(1)],
@@ -430,18 +463,17 @@ export async function renderClient(ctx, id, tab = 'profile') {
       inquiryEmail ? chip(h, 'inquiry', 'Profile page email', '', inquiryEmail.node, inquiryEmail) : '',
       consultEmail ? chip(h, 'consult', 'Initial consultation email', '', consultEmail.node, consultEmail) : '',
       consultText ? chip(h, 'consulttext', 'Initial consultation text', '', consultText.node, consultText) : '',
-      chip(h, 'texts', 'Automatic texts', '', textStatus.node, textStatus),
+      loggingMethodChip(ctx, c.contacts, reload),
       chip(h, 'contacts', 'Contact info', `${c.contacts.length} ${c.contacts.length === 1 ? 'contact' : 'contacts'}${noPhone ? ` · ${noPhone} without consent` : ''}`, contactsEd.box, { action: { icon: 'edit', label: 'Edit contacts', onclick: contactsEd.toggle } }),
       chip(h, 'reinf', 'Preferred reinforcements', c.reinforcements.map((i) => i.name).join(', '), reinfBody,
         { action: { icon: 'add', label: 'Add reinforcement', onclick: () => { reinforcementPick.hidden = false; reinforcementPick.focus(); } } }),
       chip(h, 'consent', 'Signed consent', '', consent.node, { badge: consent.badge, cls: consent.cls })),
   ];
-  const METHOD_LABEL = { sms: 'Text messages', email: 'Daily email', paper: 'Paper log' };
   const goalContactIds = new Set(liveGoals.map((g) => g.contact_id));
   const goalContacts = c.contacts.filter((p) => goalContactIds.has(p.id));
   const goalsTab = [
     ...(goalContacts.length ? [h('div', { class: 'goal-contacts' }, ...goalContacts.map((p) => h('div', {},
-      h('strong', {}, 'Contact: '), p.name, h('br'), h('strong', {}, 'Contact method: '), METHOD_LABEL[p.logging_method] ?? 'Text messages')))] : []),
+      h('strong', {}, 'Contact: '), p.name, h('br'), h('strong', {}, 'Contact method: '), methodLabel(p))))] : []),
     c.contacts.length ? addHead(h, 'Goals', 'Add goal', goalForm) : h('h2', { class: 'first' }, 'Goals'),
     ...(liveGoals.length ? liveGoals.map((g) => goalCard(ctx, g, c.contacts, reload, 'goals')) : [h('p', { class: 'muted' }, 'No goals yet.')]),
     c.contacts.length ? '' : h('p', { class: 'muted' }, 'Add a contact (Profile tab) before adding a goal.'),
@@ -476,7 +508,7 @@ export async function renderClient(ctx, id, tab = 'profile') {
   const initials = (x) => `${x.first_name[0] ?? ''}${x.last_name[0] ?? ''}`.toUpperCase();
   const TAB_ICONS = { profile: '👤', goals: '🎯', progress: '📈', appointments: '📅' };
   const sideItems = everyone.map((x) => h('div', { class: `side-item${x.id === id ? ' current' : ''}`, 'data-name': `${x.first_name} ${x.last_name}`.toLowerCase() },
-    h('a', { class: 'side-link', href: `#/client/${x.id}/${tab}`, 'aria-current': x.id === id ? 'page' : false },
+    h('a', { class: 'side-link', href: `#/client/${x.id}/${tab}`, title: `${x.first_name} ${x.last_name}`, 'aria-current': x.id === id ? 'page' : false },
       h('span', { class: 'avatar' }, initials(x)), h('span', { class: 'side-name' }, `${x.first_name} ${x.last_name}`), x.attention.length ? h('span', { class: 'side-attn', title: x.attention.join('; ') }, '⚠') : ''),
     h('span', { class: 'side-tabs' }, TABS.map(([k, label]) =>
       h('a', { href: `#/client/${x.id}/${k}`, class: `side-tab${x.id === id && k === tab ? ' current' : ''}`, title: label, 'aria-label': `${x.first_name} ${x.last_name}: ${label}` }, TAB_ICONS[k])))));
@@ -490,13 +522,15 @@ export async function renderClient(ctx, id, tab = 'profile') {
     h('a', { href: `#/client/${id}/${k}`, class: `tab${k === tab ? ' current' : ''}`, 'aria-current': k === tab ? 'page' : false }, label)));
 
   app.className = 'wide';
-  app.replaceChildren(h('div', { class: 'client-layout' }, sidebar,
+  const layout = h('div', { class: 'client-layout' }, sidebar,
     h('section', { class: 'client-main' },
       h('div', { class: 'client-head' },
         h('a', { href: '#/clients', class: 'back', 'aria-label': 'Back to all clients' }, '‹'),
         h('h2', {}, `${c.first_name} ${c.last_name}`)),
       tabs,
-      h('div', { class: 'tab-body' }, ...(tab === 'goals' ? goalsTab : tab === 'progress' ? progressTab : tab === 'appointments' ? apptTab : profileTab)))));
+      h('div', { class: 'tab-body' }, ...(tab === 'goals' ? goalsTab : tab === 'progress' ? progressTab : tab === 'appointments' ? apptTab : profileTab))));
+  sidebar.append(resizeHandle(layout, { key: 'list-width', prop: '--list-w', compactClass: 'list-collapsed', label: 'client list', min: 68, compactBelow: 200, max: 480, initial: 260 }));
+  app.replaceChildren(layout);
 }
 
 const EVENT_LABEL = { prompt: 'Question sent', followup: 'Follow-up sent (no reply yet)', reprompt: 'Asked to resend (reply unreadable)', unreadable: 'Parent replied, but it could not be read', reply: 'Parent replied' };

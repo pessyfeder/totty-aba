@@ -180,7 +180,7 @@ For families with **no internet** (no smartphone or computer, or no comfort with
 
 ### 5.7 Dashboard
 - The dashboard is just the list of clients (new ones appear when a family submits the intake form) and a link to Archived clients. Each client links to the client page.
-- A notice with the reopen time while a Shabbos / Yom Tov window is in effect. No notice about upcoming windows.
+- No Shabbos / Yom Tov notice on the dashboard. (The app-wide lock screen in 5.3 is separate and unchanged.)
 - Everything else lives on the client page: attention flags, today's prompts and their status (scheduled, sent, answered with the actual reply, no response), preferred reinforcements, goals, and progress charts.
 
 ### 5.7a Parent check-in prompt (weekly)

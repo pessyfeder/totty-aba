@@ -5,6 +5,7 @@ import { renderReport } from './reports-page.js';
 import { renderSettings } from './settings-page.js';
 import { renderAppointment } from './appointment-page.js';
 import { renderInfoPage } from './info-page.js';
+import { resizeHandle } from './resize.js';
 const app = document.getElementById('app');
 const logoutBtn = document.getElementById('logout');
 
@@ -106,8 +107,9 @@ const NAV = [
 ];
 /** Sidebar navigation; hidden by CSS until logged in. */
 const sidebar = document.getElementById('sidebar');
-sidebar.append(...NAV.map(([href, key, label]) => h('a', { href, class: 'nav-link', 'data-key': key },
+sidebar.append(...NAV.map(([href, key, label]) => h('a', { href, class: 'nav-link', 'data-key': key, title: label },
   h('span', { class: 'side-icon' }, ICONS[key]()), label)));
+sidebar.append(resizeHandle(sidebar, { key: 'nav-width', prop: '--nav-w', compactClass: 'nav-collapsed', label: 'menu', min: 64, compactBelow: 120, max: 320, initial: 160 }));
 // Show the sidebar exactly when the Log out button is visible (i.e. logged in). A MutationObserver avoids the
 // stale :has() style invalidation some browsers show when #logout's hidden attribute changes.
 const syncSidebar = () => { sidebar.hidden = logoutBtn.hidden; };
@@ -192,8 +194,15 @@ async function renderAppointments() {
     : week ? new Date(a0.getFullYear(), a0.getMonth(), a0.getDate() - a0.getDay()) : new Date(a0.getFullYear(), a0.getMonth(), 1);
   const next = dayV ? new Date(first.getFullYear(), first.getMonth(), first.getDate() + 1)
     : week ? new Date(first.getFullYear(), first.getMonth(), first.getDate() + 7) : new Date(first.getFullYear(), first.getMonth() + 1, 1);
-  const list = await api(`/appointments?from=${encodeURIComponent(first.toISOString())}&to=${encodeURIComponent(next.toISOString())}`);
+  const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const lastDay = new Date(next.getFullYear(), next.getMonth(), next.getDate() - 1);
+  const [list, holidays] = await Promise.all([
+    api(`/appointments?from=${encodeURIComponent(first.toISOString())}&to=${encodeURIComponent(next.toISOString())}`),
+    api(`/holidays?from=${isoDay(first)}&to=${isoDay(lastDay)}`).catch(() => []), // holidays are decoration: never block the calendar
+  ]);
   logoutBtn.hidden = false;
+  const holByDay = new Map();
+  for (const x of holidays) holByDay.set(x.date, [...(holByDay.get(x.date) ?? []), x]);
 
   const dayKey = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
   const byDay = new Map();
@@ -209,6 +218,8 @@ async function renderAppointments() {
 
   const cell = (date) => h('div', { class: `cal-cell${dayKey(date) === dayKey(today) ? ' cal-today' : ''}${week ? ' cal-week-cell' : ''}` },
     dayV ? null : h('span', { class: 'cal-day' }, week ? date.toLocaleDateString([], { month: 'short', day: 'numeric' }) : String(date.getDate())),
+    (holByDay.get(isoDay(date)) ?? []).map((x) => h('span', { class: `cal-hol${x.yomTov ? ' cal-hol-yt' : ''}${x.fast ? ' cal-hol-fast' : ''}`, title: `${x.name}${x.yomTov ? ' (Yom Tov: nothing is sent)' : x.fast ? ' (fast day)' : ''}` },
+      h('span', { 'aria-hidden': 'true' }, x.symbol), ` ${x.name}`)),
     (byDay.get(dayKey(date)) ?? []).map((a) => h('a', { href: `#/appointment/${a.id}`, class: `appt-chip type-${String(a.type).replace(/\s+/g, '-')}${a.status === 'held' ? ' appt-chip-held' : ''}`, title: KIND_LABEL[a.kind],
       'aria-label': `${KIND_LABEL[a.kind]}, ${a.client_id ? a.first_name : 'Unassigned client'} ${fmtTimeShort(a.starts_at)}: open appointment` },
       `${a.client_id ? a.first_name : 'Unassigned'} ${fmtTimeShort(a.starts_at)}`)));

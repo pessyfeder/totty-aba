@@ -7,7 +7,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.lib import colors
 from reportlab.platypus import (BaseDocTemplate, PageTemplate, Frame, Paragraph, KeepTogether, Spacer, Table, TableStyle,
-                                PageBreak, KeepTogether, Flowable)
+                                PageBreak, KeepTogether, CondPageBreak, Flowable)
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 src = (ROOT / 'public' / 'info-page.js').read_text(encoding='utf-8')
@@ -30,8 +30,8 @@ h3 = ParagraphStyle('h3', parent=base, fontName='Helvetica-Bold', fontSize=10, s
 
 class Line(Flowable):
     """A fill-in field: label followed by a ruled line."""
-    def __init__(self, label, width=W, height=28):
-        super().__init__(); self.label, self.w, self.h = label, width, height
+    def __init__(self, label, width=W, height=28, h=None):
+        super().__init__(); self.label, self.w, self.h = label, width, h or height
     def wrap(self, *_): return self.w, self.h
     def draw(self):
         c = self.canv; c.setFont('Helvetica', 8.5); c.setFillColor(colors.HexColor('#333333'))
@@ -66,19 +66,19 @@ def check_item(text):
     t.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'), ('LEFTPADDING', (0, 0), (-1, -1), 0), ('TOPPADDING', (0, 0), (-1, -1), 3), ('BOTTOMPADDING', (0, 0), (-1, -1), 3)]))
     return t
 
-def initialled(items):
+def initialled(items, pad=16):
     out = []
     for i, text in enumerate(items, 1):
         t = Table([[Paragraph('_______', base), Paragraph(f'{i}. {text}', base)]], colWidths=[0.65 * inch, W - 0.65 * inch])
-        t.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'), ('LEFTPADDING', (0, 0), (-1, -1), 0), ('TOPPADDING', (0, 0), (-1, -1), 3), ('BOTTOMPADDING', (0, 0), (-1, -1), 5)]))
+        t.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'), ('LEFTPADDING', (0, 0), (-1, -1), 0), ('TOPPADDING', (0, 0), (-1, -1), 3), ('BOTTOMPADDING', (0, 0), (-1, -1), pad)]))
         out.append(t)
     return out
 
-def sig(label):
-    return [Spacer(1, 6), Line(label + ':'), Line('Date:', W / 3), Spacer(1, 2)]
+def sig(label, h=28):
+    return [Spacer(1, 6), Line(label + ':', h=h), Line('Date:', W / 3, h), Spacer(1, 2)]
 
 def sec(title, sub=None):
-    return [Paragraph(title, h2)] + ([Paragraph(sub, small), Spacer(1, 4)] if sub else [])
+    return [CondPageBreak(1.2 * inch), Paragraph(title, h2)] + ([Paragraph(sub, small), Spacer(1, 4)] if sub else [])
 
 class BTBIcon(Flowable):  # the BTB Method icon (same design as the website logo in btb-docs/index.html)
     def __init__(self, size=64):
@@ -108,39 +108,39 @@ s += [row('Child’s first name *', 'Child’s last name *'), row('Date of birth
       row('Full name', 'Relationship to child'), row('Mobile phone', 'Email'),
       Spacer(1, 4), checks('Preferred contact method (check all that apply):', ['Text', 'Email', 'Phone call']), Spacer(1, 3), check_item(TEXT)]
 
-s += [PageBreak()] + sec('2. Informed Consent for Services', 'To be signed before services begin. By signing below, I understand and agree to the following:')
+s += sec('2. Informed Consent for Services', 'To be signed before services begin. By signing below, I understand and agree to the following:')
 s += [Paragraph(f'{i}. {t}', ParagraphStyle('n', parent=base, leftIndent=14, firstLineIndent=-14, spaceAfter=3)) for i, t in enumerate(CONSENT, 1)]
-s += [Spacer(1, 3), check_item('I have read and agree to all of the statements above. *')] + sig('Parent / Caregiver / Educator signature *')
+s += [KeepTogether([Spacer(1, 3), check_item('I have read and agree to all of the statements above. *')] + sig('Parent / Caregiver / Educator signature *'))]
 
 fee = Table([['First Session (Intake)', '$275'], ['Standard Session', '$175'],
              [Paragraph('In-Vivo Observation Session (live guidance by video call while you implement strategies with your child across home, school and community)', base), '$325']],
             colWidths=[W - 0.9 * inch, 0.9 * inch])
 fee.setStyle(TableStyle([('FONT', (0, 0), (-1, -1), 'Helvetica', 9.5), ('ALIGN', (1, 0), (1, -1), 'RIGHT'), ('VALIGN', (0, 0), (-1, -1), 'TOP'), ('LINEBELOW', (0, 0), (-1, -1), 0.4, colors.HexColor('#bbbbbb'))]))
-s += [KeepTogether(sec('3. Fee &amp; Cancellation Policy', 'Private pay · No insurance billing') + [fee,
-      Paragraph('Payment method(s) accepted', h3), Paragraph('Credit card on file (preferred); Zelle or cash also accepted.', base), Spacer(1, 2), Paragraph('Payment due upon scheduling appointment.', base),
-      Paragraph('Receipts', h3), Paragraph('Superbills/receipts are provided upon request for families seeking reimbursement or using an FSA/HSA. The BTB Method does not bill insurance directly.', base),
-      Paragraph('Cancellation policy', h3), Paragraph('Please give at least 48 hours’ notice to cancel or reschedule a session. Late cancellations or no-shows may be charged the full session rate.', base),
-      Paragraph('Billing questions', h3), Paragraph('Office@TheBTBMethod.com', base), Spacer(1, 3),
+s += [KeepTogether(sec('3. Fee &amp; Cancellation Policy', 'Private pay · No insurance billing') + [fee]),
+      KeepTogether([Paragraph('Payment method(s) accepted', h3), Paragraph('Credit card on file (preferred); Zelle or cash also accepted.', base), Spacer(1, 2), Paragraph('Payment due upon scheduling appointment.', base)]),
+      KeepTogether([Paragraph('Receipts', h3), Paragraph('Superbills/receipts are provided upon request for families seeking reimbursement or using an FSA/HSA. The BTB Method does not bill insurance directly.', base)]),
+      KeepTogether([Paragraph('Cancellation policy', h3), Paragraph('Please give at least 48 hours’ notice to cancel or reschedule a session. Late cancellations or no-shows may be charged the full session rate.', base)]),
+      KeepTogether([Paragraph('Billing questions', h3), Paragraph('Office@TheBTBMethod.com', base), Spacer(1, 3),
       Paragraph('Please do not write credit card details on this form. To put a credit card on file, use The BTB Method’s secure credit card processing portal.', small), Spacer(1, 5),
       check_item('I have read and agree to the Fee &amp; Cancellation Policy. *')])]
 
-s += [PageBreak()] + sec('4. Background &amp; History', 'Please complete before your first session.')
+s += sec('4. Background &amp; History', 'Please complete before your first session.')
 for l in ['Current diagnoses (if any)', 'Current medications', 'Current providers / other services (school, OT, speech, other therapy)',
           'Past interventions tried for this behavior', 'Family members / caregivers involved in implementing strategies', 'Anything else we should know']:
-    s.append(Box(l, 78))
+    s.append(Box(l, 87))
 
-s += [PageBreak()] + sec('5. Preference Assessment — What Motivates Your Child', 'List your child’s favorites in each category below, then choose the top 3 overall.')
+s += sec('5. Preference Assessment — What Motivates Your Child', 'List your child’s favorites in each category below, then choose the top 3 overall.')
 for l in ['Toys & Activities', 'Foods & Snacks', 'Social / Attention (praise, tickles, high-fives)', 'Sensory (music, movement, textures)', 'Screen Time / Technology', 'Other']:
-    s.append(Box(l, 60))
-s += [Paragraph('Top 3 overall (ranked)', h3), Line('1.'), Line('2.'), Line('3.')]
+    s.append(Box(l, 68))
+s += [KeepTogether([Paragraph('Top 3 overall (ranked)', h3), Line('1.'), Line('2.'), Line('3.')])]
 
 s += [KeepTogether(sec('6. Release of Information (optional)', 'Complete only if you’d like The BTB Method to communicate directly with another provider involved in your child’s care (for example, a school, pediatrician, or therapist).') + [
       Paragraph('Authorize The BTB Method to', h3), Paragraph('[ ] Share information with &nbsp;&nbsp; [ ] Receive information from &nbsp;&nbsp; [ ] Both', base), Spacer(1, 4),
-      Line('Provider / organization name:'), Line('Contact info (phone / email):'), Line('Type of information to be shared:'),
-      Line('This authorization is valid until (date), or until revoked in writing:')] + sig('Parent / Caregiver / Educator signature (only if completing this section)'))]
+      Line('Provider / organization name:', h=60), Line('Contact info (phone / email):', h=60), Box('Type of information to be shared:', 90),
+      Line('This authorization is valid until (date), or until revoked in writing:', h=60)] + sig('Parent / Caregiver / Educator signature (only if completing this section)', 64))]
 
 def esig():
-    return [Spacer(1, 6), Line('Parent / Caregiver / Educator Signature *:'), row('Printed Name *', 'Relationship to Child *'), Spacer(1, 6)]
+    return [Spacer(1, 14), Line('Parent / Caregiver / Educator Signature *:', h=40), row('Printed Name *', 'Relationship to Child *'), Spacer(1, 6)]
 COPY = Paragraph('© 2026 The BTB Method. Confidential — for use by families enrolled with The BTB Method. Not for reproduction or distribution.', small)
 
 s += [PageBreak()] + sec('7. Telepractice Location &amp; Eligibility Form', 'Please complete ONLY the section for your state, initial each item, and sign.')

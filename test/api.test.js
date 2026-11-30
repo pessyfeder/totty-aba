@@ -214,6 +214,13 @@ test('goal series: missing replies are not counted as No; trend and annotations 
   assert.equal(missing.value_bool, null);
   assert.equal(s.json.trend, 'improving');
   assert.equal(s.json.annotations[0].text, 'new intervention');
+
+  const stranger = await seedWorld(db, { email: 'stranger@example.test' });
+  const theirs = await stranger.one(`INSERT INTO annotation (goal_id, date, text) VALUES ($1, '2026-10-01', 'x') RETURNING id`, [(await stranger.addGoal('Theirs')).id]);
+  assert.equal((await call(`/api/annotations/${theirs.id}`, { method: 'DELETE', cookie })).status, 404);
+  assert.equal((await call(`/api/annotations/${a.json.id}`, { method: 'DELETE', cookie })).status, 204);
+  assert.equal((await call(`/api/annotations/${a.json.id}`, { method: 'DELETE', cookie })).status, 404);
+  assert.equal((await call(`/api/goals/${g.id}/series?range=all`, { cookie })).json.annotations.length, 0);
 });
 
 test("another clinician's goal series and annotations are 404", async () => {

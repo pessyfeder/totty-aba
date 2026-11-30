@@ -140,7 +140,8 @@ export async function renderInfoPage({ h, app }) {
       grid(text('parent_name', 'Full name', { req: true, auto: 'name' }), text('parent_relationship', 'Relationship to child', { req: true, ph: 'e.g. Mother' }),
         text('street', 'Street address', { req: true, auto: 'street-address', wide: true }),
         text('city', 'City', { req: true, auto: 'address-level2' }), stateSel, text('zip', 'Zip', { req: true, auto: 'postal-code', max: 10 }),
-        text('phone', 'Mobile phone', { type: 'tel', req: true, auto: 'tel', ph: '(555) 555-0123' }), text('email', 'Email', { type: 'email', req: true, auto: 'email' })),
+        text('phone', 'Mobile phone', { type: 'tel', req: true, auto: 'tel', ph: '(555) 555-0123' }), text('email', 'Email', { type: 'email', req: true, auto: 'email' }),
+        text('language', 'Preferred language', { ph: 'e.g. English' })),
       h('h4', {}, 'Preferred contact method (check all that apply)'),
       h('div', { class: 'checks' }, check('pref_text', 'Text'), check('pref_email', 'Email'), check('pref_call', 'Phone call')),
       check('text_consent', TEXT_CONSENT),
@@ -151,15 +152,12 @@ export async function renderInfoPage({ h, app }) {
       h('div', { class: 'checks' }, check('p2_pref_text', 'Text'), check('p2_pref_email', 'Email'), check('p2_pref_call', 'Phone call')),
       check('p2_text_consent', TEXT_CONSENT)),
 
-    section('2. Communication Preferences', null,
-      grid(text('language', 'Language', { ph: 'e.g. English' }))),
-
-    section('3. Informed Consent for Services', 'To be signed before services begin. By signing below, I understand and agree to the following:',
+    section('2. Informed Consent for Services', 'To be signed before services begin. By signing below, I understand and agree to the following:',
       numbered(CONSENT_ITEMS),
       check('consent_ack', 'I have read and agree to all of the statements above. *'),
       signature('consent_sig', 'Parent / Caregiver / Educator signature')),
 
-    section('4. Fee & Cancellation Policy', 'Private pay · No insurance billing',
+    section('3. Fee & Cancellation Policy', 'Private pay · No insurance billing',
       h('table', { class: 'rates' },
         h('tr', {}, h('td', {}, 'First Session (Intake)'), h('td', {}, '$275')),
         h('tr', {}, h('td', {}, 'Standard Session'), h('td', {}, '$175')),
@@ -177,21 +175,21 @@ export async function renderInfoPage({ h, app }) {
         h('a', { href: 'https://example.com/btb-credit-card-portal', target: '_blank', rel: 'noopener' }, 'The BTB Method’s secure credit card processing portal'), '.'),
       check('fee_ack', 'I have read and agree to the Fee & Cancellation Policy. *')),
 
-    section('5. Background & History', 'Please complete before your first session.',
+    section('4. Background & History', 'Please complete before your first session.',
       area('diagnoses', 'Current diagnoses (if any)'), area('medications', 'Current medications'),
       area('providers', 'Current providers / other services (school, OT, speech, other therapy)'),
       area('past_interventions', 'Past interventions tried for this behavior'),
       area('implementers', 'Family members / caregivers involved in implementing strategies'),
       area('anything_else', 'Anything else we should know')),
 
-    section('6. Preference Assessment — What Motivates Your Child', 'List your child’s favorites in each category below, then choose the top 3 overall.',
+    section('5. Preference Assessment — What Motivates Your Child', 'List your child’s favorites in each category below, then choose the top 3 overall.',
       area('fav_toys', 'Toys & Activities', 2), area('fav_foods', 'Foods & Snacks', 2),
       area('fav_social', 'Social / Attention (praise, tickles, high-fives)', 2), area('fav_sensory', 'Sensory (music, movement, textures)', 2),
       area('fav_screen', 'Screen Time / Technology', 2), area('fav_other', 'Other', 2),
       h('h4', {}, 'Top 3 overall (ranked)'),
       text('top1', '1.', { wide: true }), text('top2', '2.', { wide: true }), text('top3', '3.', { wide: true })),
 
-    section('7. Release of Information (optional)', 'Complete only if you’d like The BTB Method to communicate directly with another provider involved in your child’s care (for example, a school, pediatrician, or therapist).',
+    section('6. Release of Information (optional)', 'Complete only if you’d like The BTB Method to communicate directly with another provider involved in your child’s care (for example, a school, pediatrician, or therapist).',
       h('h4', {}, 'Authorize The BTB Method to'),
       radios('roi_direction', [['share', 'Share information with'], ['receive', 'Receive information from'], ['both', 'Both']]),
       text('roi_provider', 'Provider / organization name', { wide: true }), text('roi_contact', 'Contact info (phone / email)', { wide: true }),
@@ -199,7 +197,7 @@ export async function renderInfoPage({ h, app }) {
       text('roi_until', 'This authorization is valid until (date), or until revoked in writing', { type: 'date', wide: true }),
       signature('roi_sig', 'Parent / Caregiver / Educator signature (only if completing this section)')),
 
-    section('8. Telepractice Location & Eligibility', 'Complete the part for your state, initial each item, and sign.',
+    section('7. Telepractice Location & Eligibility', 'Complete the part for your state, initial each item, and sign.',
       locPick, njBox, nyBox, locSig),
 
     h('p', { class: 'muted' }, '* Required'),
