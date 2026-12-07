@@ -10,11 +10,15 @@
   <header class="top">
     <h1>BTB - Behavior Treating Behavior</h1>
     <nav class="top-actions">
-      <button id="logout" class="link" hidden>Log out</button>
+
     </nav>
   </header>
   <div class="shell">
-    <nav id="sidebar" class="side-nav" aria-label="Main"></nav>
+    <nav id="sidebar" class="side-nav" aria-label="Main">
+      <div class="side-brand"><span class="side-logo">B</span><span class="side-brand-text"><strong>BTB</strong><small>Behavior Treating Behavior</small></span></div>
+      <div class="side-links" id="side-links"></div>
+      <div class="side-foot"><button id="logout" class="link" hidden>Log out</button></div>
+    </nav>
     <main id="app" aria-live="polite"></main>
   </div>
   <script type="module" src="/app.js"></script>

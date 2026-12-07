@@ -5,7 +5,6 @@ import { renderReport } from './reports-page.js';
 import { renderSettings } from './settings-page.js';
 import { renderAppointment } from './appointment-page.js';
 import { renderInfoPage } from './info-page.js';
-import { resizeHandle } from './resize.js';
 const app = document.getElementById('app');
 const logoutBtn = document.getElementById('logout');
 
@@ -107,9 +106,8 @@ const NAV = [
 ];
 /** Sidebar navigation; hidden by CSS until logged in. */
 const sidebar = document.getElementById('sidebar');
-sidebar.append(...NAV.map(([href, key, label]) => h('a', { href, class: 'nav-link', 'data-key': key, title: label },
+sidebar.querySelector('#side-links').append(...NAV.map(([href, key, label]) => h('a', { href, class: 'nav-link', 'data-key': key, title: label },
   h('span', { class: 'side-icon' }, ICONS[key]()), label)));
-sidebar.append(resizeHandle(sidebar, { key: 'nav-width', prop: '--nav-w', compactClass: 'nav-collapsed', label: 'menu', min: 64, compactBelow: 120, max: 320, initial: 160 }));
 // Show the sidebar exactly when the Log out button is visible (i.e. logged in). A MutationObserver avoids the
 // stale :has() style invalidation some browsers show when #logout's hidden attribute changes.
 const syncSidebar = () => { sidebar.hidden = logoutBtn.hidden; };
@@ -163,13 +161,11 @@ function clientSearch(clients) {
     const shown = clients.filter((c) => (!filter.value || c.intake_status === filter.value)
       && (!q || `${c.first_name} ${c.last_name}`.toLowerCase().includes(q) || `${c.last_name} ${c.first_name}`.toLowerCase().includes(q)));
     list.replaceChildren(...shown.map((c) => h('li', {}, h('a', { href: `#/client/${c.id}`, class: 'client-chip' },
-      h('span', { class: 'avatar avatar-lg' }, `${c.first_name[0] ?? ''}${c.last_name[0] ?? ''}`.toUpperCase()),
+      h('span', { class: 'avatar' }, `${c.first_name[0] ?? ''}${c.last_name[0] ?? ''}`.toUpperCase()),
       h('span', { class: 'client-chip-text' },
-        h('span', { class: 'client-chip-head' },
-          h('span', { class: 'client-chip-name' }, `${c.first_name} ${c.last_name}`),
-          h('span', { class: `badge client-chip-status ${c.intake_status === 'active' ? 'ok' : ''}` }, CLIENT_STATUS[c.intake_status] ?? c.intake_status)),
-        c.attention.length ? h('span', { class: 'chip-attn', title: c.attention.join('; ') }, `⚠ ${c.attention.join('; ')}`) : null),
-      h('span', { class: 'client-chip-arrow', 'aria-hidden': 'true' }, '›')))));
+        h('span', { class: 'client-chip-name' }, `${c.first_name} ${c.last_name}`),
+        h('span', { class: `badge client-chip-status ${c.intake_status === 'active' ? 'ok' : ''}` }, CLIENT_STATUS[c.intake_status] ?? c.intake_status),
+        c.attention.length ? h('span', { class: 'chip-attn', title: c.attention.join('; ') }, `⚠ ${c.attention.join('; ')}`) : null)))));
     empty.hidden = shown.length > 0;
   };
   search.addEventListener('input', draw);
@@ -342,6 +338,18 @@ async function route() {
   refreshAlerts();
 }
 
+/** Shows the logged-in clinician's name and email in the sidebar footer. */
+async function showAccount() {
+  const foot = sidebar.querySelector('.side-foot');
+  foot.querySelector('.side-user')?.remove();
+  try {
+    const me = await api('/me');
+    foot.prepend(h('div', { class: 'side-user' },
+      h('span', { class: 'side-avatar', 'aria-hidden': 'true' }, (me.name || me.email || '?').trim()[0].toUpperCase()),
+      h('span', { class: 'side-user-text' }, h('strong', {}, me.name), h('small', {}, me.email))));
+  } catch { /* footer just stays without the account */ }
+}
+
 async function boot() {
   if (location.pathname === '/intake') return renderInfoPage({ h, app }).catch(handle); // public intake form, no login
   try {
@@ -349,6 +357,7 @@ async function boot() {
     showingLocked = false;
     if (s.locked) return renderLocked({ kind: s.kind, reopensAt: s.reopensAt });
     if (!s.authenticated) return renderLogin();
+    showAccount();
     await route();
   } catch (e) { handle(e); }
 }

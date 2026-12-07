@@ -1,4 +1,4 @@
-// Drag handle and collapse/expand button for a sidebar's width. The width is remembered on this device.
+// Drag handle and collapse/expand button for the client list's width. The width is remembered on this device.
 // Dragging below `compactBelow` snaps to the narrow icons-only view (`min` wide).
 export function resizeHandle(target, { key, prop, compactClass, label, min, compactBelow, max, initial }) {
   const handle = document.createElement('div');

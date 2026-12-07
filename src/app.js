@@ -176,6 +176,8 @@ export function createApp({ db, messenger, mailer, config, now = () => new Date(
     next();
   });
 
+  app.get('/api/me', (req, res) => res.json({ name: req.clinician.name, email: req.clinician.email }));
+
   const audit = (req, action, entity, entityId, detail = null) =>
     db.query('INSERT INTO audit_log (clinician_id, action, entity, entity_id, detail) VALUES ($1, $2, $3, $4, $5)', [req.clinician.id, action, entity, entityId, detail]);
 

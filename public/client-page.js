@@ -369,7 +369,6 @@ export async function renderClient(ctx, id, tab = 'profile') {
   const block = layoutEdit.wrap;
   const apptTab = [
     h('div', { class: 'tab-head' }, block('title', 'Title', apptTitle), block('add', 'Add button', apptAdd), apptDialog),
-    block('intro', 'Instructions', h('p', { class: 'muted' }, 'Add each appointment here when it is booked in the scheduling portal. After the meeting, press Mark held, or Missed if it did not happen.')),
     block('counts', 'Counts', h('div', { class: 'appt-counts' }, groupOrder.slice(0, 3).map((s) => h('span', { class: `badge appt-${s}` }, `${APPT[s]}: ${c.appointments.filter((a) => a.status === s).length}`)))),
     ...groupOrder.map((s) => {
       const list = c.appointments.filter((a) => a.status === s);
