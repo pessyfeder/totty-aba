@@ -88,7 +88,7 @@ export async function renderSettings({ h, api, app, logoutBtn }) {
     h('h3', {}, 'New client intake email'), emailBox,
     h('label', {}, 'Send to', picker), problems, h('p', {}, sendBtn)];
 
-  const form = h('form', { class: 'form', onsubmit: async (e) => {
+  const form = h('form', { class: 'form settings-form', onsubmit: async (e) => {
     e.preventDefault();
     say('muted', 'Saving…');
     try {
@@ -108,5 +108,8 @@ export async function renderSettings({ h, api, app, logoutBtn }) {
       ...(k === 'checkin_booking_url' ? [h('small', {}, 'Preview of the check-in text:'), preview] : [])]),
     h('p', {}, h('button', { type: 'submit' }, 'Save'), ' ', msg));
   logoutBtn.hidden = false;
-  app.replaceChildren(h('h2', {}, 'Settings'), form);
+  app.replaceChildren(
+    h('header', { class: 'page-head' }, h('div', { class: 'page-head-text' }, h('p', { class: 'eyebrow' }, 'Practice'), h('h1', { class: 'page-title' }, 'Settings'),
+      h('p', { class: 'page-sub' }, 'Intake links, booking links and the first-reply email.'))),
+    form);
 }

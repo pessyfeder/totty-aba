@@ -134,44 +134,60 @@ function markActiveNav() {
   }
 }
 
+/** Page header used on every main page: eyebrow, large title, subtitle, and actions on the right. */
+function pageHead(title, sub, ...actions) {
+  return h('header', { class: 'page-head' },
+    h('div', { class: 'page-head-text' },
+      h('p', { class: 'eyebrow' }, 'Practice'),
+      h('h1', { class: 'page-title' }, title),
+      sub ? h('p', { class: 'page-sub' }, sub) : null),
+    actions.filter(Boolean).length ? h('div', { class: 'page-actions' }, ...actions) : null);
+}
+const SEARCH_ICON = () => icon('M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', 'M21 21l-4.3-4.3');
+const ARCHIVE_ICON = () => icon('M3 5h18v4H3z', 'M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9', 'M10 13h4');
+
 async function renderClients() {
   const d = await api('/dashboard');
   logoutBtn.hidden = false;
   app.replaceChildren(...[
-    h('div', { class: 'stats' },
-      h('h2', {}, 'Clients')),
+    pageHead('Clients', 'Every family you serve, with the status of their intake and the goals they are working on.',
+      h('a', { href: '#/archived', class: 'btn btn-outline' }, h('span', { class: 'btn-icon' }, ARCHIVE_ICON()), 'Archived')),
     ...(d.emailsToApprove ?? []).map((c) => h('div', { class: 'warn-line' }, `✉ ${c.kind === 'inquiry' ? 'Profile page email' : 'Initial consultation email'} for ${c.first_name} ${c.last_name} is waiting for your approval. `,
       h('a', { href: `#/client/${c.id}` }, 'Review'))),
-    d.clients.length ? clientSearch(d.clients) : h('p', { class: 'muted' }, 'No clients yet.'),
+    d.clients.length ? clientSearch(d.clients) : h('div', { class: 'empty-state' }, h('h3', {}, 'No clients yet'), h('p', {}, 'Families appear here once they submit the intake form.')),
   ].filter(Boolean));
 }
 
 const CLIENT_STATUS = { inquiry: 'Reached out', information_submitted: 'Information submitted', baseline: 'Baseline', active: 'Active' };
 
-/** Search box + status filter above the client chips; filters the list in place as Totty types. */
+/** Search box + status pills above the client list; filters the list in place as Totty types. */
 function clientSearch(clients) {
-  const list = h('ul', { class: 'client-chips' });
-  const empty = h('p', { class: 'muted' }, 'No clients match.');
-  const search = h('input', { type: 'search', class: 'client-search', placeholder: 'Search clients by name…', 'aria-label': 'Search clients by name' });
-  const filter = h('select', { class: 'client-filter', 'aria-label': 'Filter by status' },
-    h('option', { value: '' }, 'All statuses'),
-    ...Object.entries(CLIENT_STATUS).map(([k, label]) => h('option', { value: k }, label)));
+  const list = h('ul', { class: 'client-rows' });
+  const empty = h('p', { class: 'muted client-empty' }, 'No clients match.');
+  const search = h('input', { type: 'search', class: 'client-search', placeholder: 'Search clients by name', 'aria-label': 'Search clients by name' });
+  let status = '';
+  const opts = [['', 'All'], ...Object.entries(CLIENT_STATUS)];
+  const pills = opts.map(([k, label]) => h('button', { type: 'button', class: 'pill', 'aria-pressed': String(k === status), onclick: () => {
+    status = k; pills.forEach((b, i) => b.setAttribute('aria-pressed', String(opts[i][0] === k))); draw();
+  } }, label));
   const draw = () => {
     const q = search.value.trim().toLowerCase();
-    const shown = clients.filter((c) => (!filter.value || c.intake_status === filter.value)
+    const shown = clients.filter((c) => (!status || c.intake_status === status)
       && (!q || `${c.first_name} ${c.last_name}`.toLowerCase().includes(q) || `${c.last_name} ${c.first_name}`.toLowerCase().includes(q)));
-    list.replaceChildren(...shown.map((c) => h('li', {}, h('a', { href: `#/client/${c.id}`, class: 'client-chip' },
+    list.replaceChildren(...shown.map((c) => h('li', {}, h('a', { href: `#/client/${c.id}`, class: 'client-row' },
       h('span', { class: 'avatar' }, `${c.first_name[0] ?? ''}${c.last_name[0] ?? ''}`.toUpperCase()),
-      h('span', { class: 'client-chip-text' },
-        h('span', { class: 'client-chip-name' }, `${c.first_name} ${c.last_name}`),
-        h('span', { class: `badge client-chip-status ${c.intake_status === 'active' ? 'ok' : ''}` }, CLIENT_STATUS[c.intake_status] ?? c.intake_status),
-        c.attention.length ? h('span', { class: 'chip-attn', title: c.attention.join('; ') }, `⚠ ${c.attention.join('; ')}`) : null)))));
+      h('span', { class: 'client-row-name' }, `${c.first_name} ${c.last_name}`,
+        c.attention.length ? h('span', { class: 'chip-attn', title: c.attention.join('; ') }, `⚠ ${c.attention.join('; ')}`) : null),
+      h('span', { class: `status-pill st-${c.intake_status}` }, h('i', { class: 'dot' }), CLIENT_STATUS[c.intake_status] ?? c.intake_status)))));
+    list.hidden = shown.length === 0;
     empty.hidden = shown.length > 0;
   };
   search.addEventListener('input', draw);
-  filter.addEventListener('change', draw);
   draw();
-  return h('div', {}, h('div', { class: 'client-search-bar' }, search, filter, h('a', { href: '#/archived', class: 'chip chip-archived' }, 'View Archived')), list, empty);
+  const legend = h('div', { class: 'legend-row' }, ...Object.entries(CLIENT_STATUS).map(([k, label]) => h('span', { class: `status-pill st-${k}` }, h('i', { class: 'dot' }), label)));
+  return h('div', {}, h('div', { class: 'client-search-bar' },
+    h('label', { class: 'search-box' }, h('span', { class: 'search-ico' }, SEARCH_ICON()), search), h('div', { class: 'pills' }, ...pills)),
+    h('div', { class: 'list-card' }, list, empty), legend);
 }
 
 const fmtTimeShort = (iso) => new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
@@ -218,7 +234,7 @@ async function renderAppointments() {
       h('span', { 'aria-hidden': 'true' }, x.symbol), ` ${x.name}`)),
     (byDay.get(dayKey(date)) ?? []).map((a) => h('a', { href: `#/appointment/${a.id}`, class: `appt-chip type-${String(a.type).replace(/\s+/g, '-')}${a.status === 'held' ? ' appt-chip-held' : ''}`, title: KIND_LABEL[a.kind],
       'aria-label': `${KIND_LABEL[a.kind]}, ${a.client_id ? a.first_name : 'Unassigned client'} ${fmtTimeShort(a.starts_at)}: open appointment` },
-      `${a.client_id ? a.first_name : 'Unassigned'} ${fmtTimeShort(a.starts_at)}`)));
+      `${fmtTimeShort(a.starts_at)} ${a.client_id ? a.first_name : 'Unassigned'}`)));
 
   const cells = [];
   if (dayV) {
@@ -240,17 +256,16 @@ async function renderAppointments() {
   const unit = dayV ? 'day' : week ? 'week' : 'month';
 
   app.replaceChildren(
-    h('div', { class: 'cal-head' },
-      h('h2', {}, title),
-      h('span', { class: 'spacer' }),
-      h('div', { class: 'range' },
+    pageHead('Schedule', today.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }),
+      h('div', { class: 'seg' },
         h('button', { type: 'button', 'aria-pressed': String(!week && !dayV), onclick: () => setView('month') }, 'Month'),
         h('button', { type: 'button', 'aria-pressed': String(week), onclick: () => setView('week') }, 'Week'),
         h('button', { type: 'button', 'aria-pressed': String(dayV), onclick: () => setView('day') }, 'Day')),
-      h('div', { class: 'range' },
+      h('div', { class: 'date-nav' },
         h('button', { type: 'button', onclick: () => go(-1), 'aria-label': `Previous ${unit}` }, '‹'),
-        h('button', { type: 'button', onclick: () => go(0) }, 'Today'),
-        h('button', { type: 'button', onclick: () => go(1), 'aria-label': `Next ${unit}` }, '›'))),
+        h('span', { class: 'date-nav-title' }, title),
+        h('button', { type: 'button', onclick: () => go(1), 'aria-label': `Next ${unit}` }, '›')),
+      h('button', { type: 'button', class: 'btn btn-outline', onclick: () => go(0) }, 'Today')),
     h('div', { class: `cal${dayV ? ' cal-single' : ''}` },
       dayV ? null : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((n) => h('div', { class: 'cal-dow' }, n)),
       cells),
@@ -310,7 +325,7 @@ function renderClientForm(c) {
 async function renderArchived() {
   logoutBtn.hidden = false;
   const list = await api('/clients?status=archived');
-  app.replaceChildren(h('h2', {}, 'Archived clients'),
+  app.replaceChildren(pageHead('Archived clients', 'Clients you have archived. Open one to restore it.', h('a', { href: '#/clients', class: 'btn btn-outline' }, 'Back to clients')),
     list.length
       ? h('ul', {}, list.map((c) => h('li', {}, `${c.first_name} ${c.last_name} — `, h('a', { href: `#/client/${c.id}/edit` }, 'Open to restore'))))
       : h('p', { class: 'muted' }, 'No archived clients.'));
